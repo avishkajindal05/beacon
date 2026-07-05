@@ -41,6 +41,9 @@ class Event(Base):
     category: Mapped[str] = mapped_column(String)
     far: Mapped[float | None] = mapped_column(Float, nullable=True)
     raw_payload: Mapped[dict] = mapped_column(JSON)  # full GraceDB superevent record, as-is
+    # Local path to the event's downloaded FITS skymap — required for
+    # re-evaluation (a fresh triage session must re-run parse_skymap).
+    skymap_path: Mapped[str | None] = mapped_column(String, nullable=True)
     ingested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
 
     evidence_records: Mapped[list["EvidenceRecord"]] = relationship(back_populates="event")
@@ -83,6 +86,23 @@ class Verdict(Base):
     superseded_by: Mapped[str | None] = mapped_column(String, nullable=True)
 
     event: Mapped["Event"] = relationship(back_populates="verdicts")
+
+
+class ApiKey(Base):
+    """Org-scoped API key (PRD security requirement: per-org key auth with
+    ops_user / infra_admin role separation). Only a SHA-256 hash of the key
+    is stored — keys are high-entropy random tokens, so an unsalted hash is
+    sufficient and lets lookups be a straight index hit."""
+
+    __tablename__ = "api_keys"
+
+    key_hash: Mapped[str] = mapped_column(String, primary_key=True)  # sha256 hex
+    org_name: Mapped[str] = mapped_column(String)
+    role: Mapped[str] = mapped_column(String)  # "ops_user" | "infra_admin"
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    revoked_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
 
 def _json_safe(value):

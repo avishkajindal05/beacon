@@ -9,3 +9,5 @@ pyyaml>=6.0
 sqlalchemy>=2.0
 psycopg[binary]>=3.1
 anthropic>=0.116
+fastapi>=0.115
+uvicorn>=0.30
