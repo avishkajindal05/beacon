@@ -81,9 +81,10 @@ beacon/
       models.py                # Event / EvidenceRecord / Verdict ORM models
       db.py                     # engine/session setup, DATABASE_URL
     llm/
-      client.py               # provider-agnostic single-call interface (Day 6)
-      reasoning.py              # agentic loop: what to gather, sufficiency (Day 7-8)
-      verdict.py                 # ranked, cited, explained output (Day 9)
+      client.py               # provider-agnostic interface (Day 6 — done)
+      tools.py                 # tool contracts + TriageContext (Day 6 — done)
+      reasoning.py              # agentic loop: what to gather, sufficiency (Day 7-8 — done)
+      verdict.py                 # citation enforcement + persistence (Day 9 — done)
     api/
       routes.py                 # verdicts, event detail, re-eval (Day 10-11)
       auth.py                    # org-scoped API key, role separation
@@ -254,6 +255,36 @@ Hard-won from Day 5:
   round-trip test that specifically checks `pixels_by_level`'s values
   come back as JSON lists, not an error.
 
+Hard-won from Day 6-9:
+
+- **No `ANTHROPIC_API_KEY` (or `ant` CLI profile) exists in this dev
+  environment** — the whole LLM layer is verified offline with a scripted
+  `FakeLLMClient` driving the real reasoning loop and real evidence tools
+  against real fixtures. The `AnthropicClient` adapter itself (SDK call,
+  content-block parsing, prompt-cache header) has **never made a live
+  API call** — do one end-to-end run against real Claude Haiku before the
+  Day 13 validation harness.
+- **Evidence IDs must be session-scoped.** `evidence_id` is a global
+  primary key, but a re-evaluation runs a fresh session whose per-kind
+  counters would regenerate the first session's IDs and collide on
+  insert (caught by a real IntegrityError in testing). `TriageContext`
+  now mints a per-session `session_token` baked into every evidence ID:
+  `<superevent>-<token>-<kind>-<nnn>`.
+- **Unknown citations are flagged, not re-prompted.** If the model cites
+  an evidence ID that doesn't exist, `verdict.py` stores it under
+  `citation_check.unknown` and logs a warning. A corrective re-prompt
+  would be a second synthesis pass per event — forbidden by the cost
+  rule without explicit sign-off.
+- **Recoverable tool failures go back to the model as tool errors**
+  (`is_error: true`), not raised exceptions: bad sequencing (galaxies
+  before skymap) and `CatalogUnavailableError` both let the session
+  adapt and rank with partial evidence. Anything else raises — a crash
+  is better than a silently degraded verdict.
+- **Gemini/Groq fallback is a stub** — `LLM_PROVIDER=gemini` fails
+  loudly with NotImplementedError. Implementing it means translating
+  the Anthropic tool-schema shape (the codebase-canonical format) in
+  the adapter, nowhere else.
+
 ## Functional Requirements → Where They Live
 
 | # | Requirement (PRD §9) | Module | Sprint day |
@@ -263,8 +294,8 @@ Hard-won from Day 5:
 | 3 | Galaxy catalog cross-match | `evidence/galaxies.py` | 2 (done — logic verified, live GLADE retest pending; see Known Gotchas) |
 | 4 | Telescope visibility windows | `evidence/visibility.py` | 3 (done) |
 | 5 | Coincidence checks | `evidence/coincidence.py` | 4 (done) |
-| 6 | Agentic reasoning loop | `llm/reasoning.py` | 7-8 |
-| 7 | Ranked, explained, cited verdict | `llm/verdict.py` | 9 |
+| 6 | Agentic reasoning loop | `llm/reasoning.py` | 7-8 (done — loop verified offline with scripted fake provider + real tools; live Claude call unverified, no API key in env) |
+| 7 | Ranked, explained, cited verdict | `llm/verdict.py` | 9 (done — citation extraction/validation + persistence verified) |
 | 8 | Documented, org-scoped REST API | `api/` | 10 |
 | 9 | Manual re-evaluation | `api/routes.py` | 11 |
 | 10 | Slack/email notification | `notify/` | 12 |
@@ -298,11 +329,18 @@ Hard-won from Day 5:
   loop's tool-calls inside a single multi-turn conversation/session per
   event, rather than re-invoking the LLM endpoint separately for each
   evidence type.
-  **Open design question, not yet settled** — confirm/adjust this
-  interpretation before Day 6-7: does "one call" mean one top-level API
-  request (all tool use resolved server-side in one turn), or one
-  reasoning *session* that may span a few turns but never re-prompts from
-  scratch? Pick one explicitly and note the decision here once made.
+  **DECIDED (Day 7-8, see `llm/reasoning.py` docstring):** "one call"
+  means one reasoning **session** per event — a single multi-turn
+  tool-use conversation that never re-prompts from scratch. A strict
+  one-API-request reading is physically impossible with client-side
+  tools (every tool execution requires a follow-up request carrying its
+  result). Cost is bounded instead by: (a) one session per event, (b) a
+  hard cap on tool rounds (`MAX_TOOL_ROUNDS = 8`; on cap, one final
+  tools-withheld request forces a verdict from partial evidence), and
+  (c) prompt caching of the static system prompt so follow-up requests
+  re-read the shared prefix at ~0.1x input cost. Re-evaluation starts a
+  NEW session with a new `session_token` and chains the verdict via
+  `superseded_by` — it never appends to an old session.
 - Every evidence-gathering tool the LLM can call must return a
   **structured, typed record** (not a raw string) with a stable ID, so the
   verdict's citations can point at something concrete.
@@ -324,11 +362,11 @@ when the plan changes so it stays a reliable source of truth.
 | 3 | Telescope visibility windows (astroplan) | **Done** |
 | 4 | Multi-detector coincidence checks | **Done** |
 | 5 | Evidence/verdict data model + Postgres storage | **Done** (verified on SQLite — see Known Gotchas) |
-| 6 | LLM provider-agnostic client + tool contracts | Next |
-| 7 | Agentic reasoning loop v1 (decide what to gather) | |
-| 8 | Reasoning loop v2 (sufficiency, confidence, citation enforcement) | |
-| 9 | Ranked, explained verdict generation | |
-| 10 | REST API: verdicts, event detail, org-scoped auth | |
+| 6 | LLM provider-agnostic client + tool contracts | **Done** (Anthropic adapter's live path unverified — no API key; Gemini fallback stub only) |
+| 7 | Agentic reasoning loop v1 (decide what to gather) | **Done** (verified offline: fake provider driving real tools) |
+| 8 | Reasoning loop v2 (sufficiency, confidence, citation enforcement) | **Done** (round cap + forced-verdict path + citation check verified) |
+| 9 | Ranked, explained verdict generation | **Done** (narrative_v1 payload; structured target parsing deferred) |
+| 10 | REST API: verdicts, event detail, org-scoped auth | Next |
 | 11 | Re-evaluation endpoint + audit history | |
 | 12 | Slack/email notifications + outage-handling hardening | |
 | 13 | Validation harness: run all 10 fixtures end-to-end | |
@@ -392,4 +430,13 @@ SQLite — real Day 2-4 evidence dataclasses stored and round-tripped
 chaining confirmed (`superseded_by`); **not yet tested against real
 Postgres** (none available in this dev environment — see Known Gotchas).
 `healpy` is replaced by `astropy-healpix` throughout (see Known Gotchas).
-Nothing committed to git yet.
+Days 6-9 (see `DAY6_9_CHECKLIST.md`): `llm/client.py` (provider-agnostic
+interface, Anthropic adapter, Gemini stub), `llm/tools.py` (tool contracts
+wrapping the Day 2-4 evidence functions, session-scoped evidence IDs),
+`llm/reasoning.py` (agentic loop, MAX_TOOL_ROUNDS=8 cap with forced-verdict
+fallback — the "one call" design question is now settled, see LLM Reasoning
+Core), and `llm/verdict.py` (citation extraction/validation + one-
+transaction persistence). All verified offline via a scripted FakeLLMClient
+driving real tools against real fixtures; **the live Anthropic call path is
+unverified — no API key in this environment**. Days 1-5 committed to git
+(7 commits); Day 6-9 work not yet committed.
