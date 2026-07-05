@@ -86,11 +86,13 @@ beacon/
       reasoning.py              # agentic loop: what to gather, sufficiency (Day 7-8 — done)
       verdict.py                 # citation enforcement + persistence (Day 9 — done)
     api/
-      routes.py                 # verdicts, event detail, re-eval (Day 10-11)
-      auth.py                    # org-scoped API key, role separation
+      app.py                    # FastAPI factory, engine + LLM injection (Day 10 — done)
+      routes.py                  # verdicts, detail, audit, re-eval (Day 10-11 — done)
+      auth.py                     # org-scoped API key, role separation (Day 10 — done)
     notify/                      # Slack / email on new verdict (Day 12)
   scripts/
     fetch_historical_fixtures.py   # done, Day 1
+    create_api_key.py               # bootstrap org-scoped keys (Day 10 — done)
   fixtures/                        # O3/O4 events pulled from GraceDB
   config/
     sites.yaml                     # site/instrument list for visibility.py (Day 3 — done)
@@ -285,6 +287,25 @@ Hard-won from Day 6-9:
   the Anthropic tool-schema shape (the codebase-canonical format) in
   the adapter, nowhere else.
 
+Hard-won from Day 10-11:
+
+- **The first infra_admin key can't come from the API** — the
+  provisioning endpoint itself requires infra_admin. Bootstrap with
+  `scripts/create_api_key.py` (direct DB write). Deliberate, not a bug.
+- **Re-evaluation needs `Event.skymap_path`** (added Day 10) — a fresh
+  triage session must re-run parse_skymap, so events ingested without a
+  stored skymap path 409 on POST /events/{id}/reevaluate. The ingestion
+  pipeline must populate it when wiring Kafka → triage.
+- **Re-evaluation is synchronous in the MVP** — the PRD architecture
+  calls for Celery, but no broker exists in this environment; the
+  endpoint runs the session in-request. Move to a Celery task when the
+  worker/broker is set up, keeping the same persist/chain semantics.
+- **requests are org-authenticated but data is not org-partitioned** —
+  GW alerts are public astronomy data; keys gate access and identify
+  the org (and will scope notification/config later), they don't shard
+  events per org. Multi-org data isolation is V2 scope, don't build it
+  early.
+
 ## Functional Requirements → Where They Live
 
 | # | Requirement (PRD §9) | Module | Sprint day |
@@ -296,10 +317,10 @@ Hard-won from Day 6-9:
 | 5 | Coincidence checks | `evidence/coincidence.py` | 4 (done) |
 | 6 | Agentic reasoning loop | `llm/reasoning.py` | 7-8 (done — loop verified offline with scripted fake provider + real tools; live Claude call unverified, no API key in env) |
 | 7 | Ranked, explained, cited verdict | `llm/verdict.py` | 9 (done — citation extraction/validation + persistence verified) |
-| 8 | Documented, org-scoped REST API | `api/` | 10 |
-| 9 | Manual re-evaluation | `api/routes.py` | 11 |
+| 8 | Documented, org-scoped REST API | `api/` | 10 (done — auth matrix verified via TestClient + real uvicorn boot) |
+| 9 | Manual re-evaluation | `api/routes.py` | 11 (done — new verdict, prior preserved + chained, verified over HTTP) |
 | 10 | Slack/email notification | `notify/` | 12 |
-| 11 | Full evidence/verdict audit history | `storage/` | 5 (done — schema + re-eval chaining verified on SQLite, live Postgres retest pending), 11 |
+| 11 | Full evidence/verdict audit history | `storage/` + `api/routes.py` | 5, 11 (done — /verdicts + /evidence audit endpoints; live Postgres retest pending) |
 
 ## Non-Functional Requirements (hold as hard constraints while coding)
 
@@ -366,9 +387,9 @@ when the plan changes so it stays a reliable source of truth.
 | 7 | Agentic reasoning loop v1 (decide what to gather) | **Done** (verified offline: fake provider driving real tools) |
 | 8 | Reasoning loop v2 (sufficiency, confidence, citation enforcement) | **Done** (round cap + forced-verdict path + citation check verified) |
 | 9 | Ranked, explained verdict generation | **Done** (narrative_v1 payload; structured target parsing deferred) |
-| 10 | REST API: verdicts, event detail, org-scoped auth | Next |
-| 11 | Re-evaluation endpoint + audit history | |
-| 12 | Slack/email notifications + outage-handling hardening | |
+| 10 | REST API: verdicts, event detail, org-scoped auth | **Done** |
+| 11 | Re-evaluation endpoint + audit history | **Done** (re-eval is synchronous for MVP — move to Celery when the worker exists) |
+| 12 | Slack/email notifications + outage-handling hardening | Next |
 | 13 | Validation harness: run all 10 fixtures end-to-end | |
 | 14 | Bug fixes, latency tuning to <5 min, docs, MVP wrap-up | |
 
@@ -438,5 +459,12 @@ fallback — the "one call" design question is now settled, see LLM Reasoning
 Core), and `llm/verdict.py` (citation extraction/validation + one-
 transaction persistence). All verified offline via a scripted FakeLLMClient
 driving real tools against real fixtures; **the live Anthropic call path is
-unverified — no API key in this environment**. Days 1-5 committed to git
-(7 commits); Day 6-9 work not yet committed.
+unverified — no API key in this environment**. Days 10-11 (see
+`DAY10_11_CHECKLIST.md`): FastAPI app factory with injected engine + LLM
+client, org-scoped API-key auth (SHA-256-hashed keys, ops_user <
+infra_admin roles, bootstrap via `scripts/create_api_key.py`), read
+endpoints (events, detail, verdict history, evidence audit, verdict detail
+with resolved citations), and POST /events/{id}/reevaluate (fresh session,
+prior verdict preserved + chained). Verified via TestClient (full auth
+matrix, 404/409/422 paths, re-eval chain over HTTP) and a real uvicorn
+boot serving /openapi.json. Committed through Day 11.
