@@ -80,10 +80,21 @@ def run() -> None:
             topic = message.topic()
             value = message.value()
 
-            if topic == "igwn.gwalert":
-                handle_gw_alert(json.loads(value))
-            else:
-                handle_raw_notice(topic, value)
+            # A malformed payload must cost us one alert, not the whole
+            # listener (Day 12 hardening: degrade explicitly, keep
+            # consuming) — the raw head is logged for post-mortem.
+            try:
+                if topic == "igwn.gwalert":
+                    handle_gw_alert(json.loads(value))
+                else:
+                    handle_raw_notice(topic, value)
+            except Exception:
+                log.exception(
+                    "failed to process notice on %s (%d bytes) — continuing; raw=%r",
+                    topic,
+                    len(value),
+                    value[:500],
+                )
 
 
 if __name__ == "__main__":

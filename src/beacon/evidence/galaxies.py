@@ -5,6 +5,8 @@ candidate host-galaxy evidence records.
 """
 from __future__ import annotations
 
+import logging
+import time
 from dataclasses import dataclass
 
 import numpy as np
@@ -13,6 +15,8 @@ from astropy.coordinates import SkyCoord
 from astroquery.vizier import Vizier
 
 from beacon.evidence.skymap import SkymapEvidence
+
+log = logging.getLogger("beacon.evidence.galaxies")
 
 GLADE_CATALOG_ID = "VII/291/gladep"
 GLADE_COLUMNS = ["GLADE+", "RAJ2000", "DEJ2000", "dL", "e_dL", "BMAG", "M*", "logRate"]
@@ -67,17 +71,34 @@ def find_candidate_galaxies(
     radius_deg = float(np.sqrt(region.area_deg2 / np.pi)) * 1.5
 
     vizier = Vizier(columns=GLADE_COLUMNS, row_limit=row_limit)
-    try:
-        result = vizier.query_region(center, radius=radius_deg * u.deg, catalog=GLADE_CATALOG_ID)
-    except Exception as exc:
-        raise CatalogUnavailableError(f"GLADE query via VizieR raised: {exc}") from exc
 
-    if len(result) == 0:
-        raise CatalogUnavailableError(
-            f"VizieR returned zero result tables for GLADE+ ({GLADE_CATALOG_ID}) "
-            "around the skymap's peak-probability position — treating as a "
-            "service/query failure, not as 'no galaxies in region'."
-        )
+    # One retry after a short backoff (Day 12 hardening): VizieR outages
+    # observed in testing were sometimes backend blips, and a single retry
+    # is cheap relative to losing the galaxy evidence for the event. Still
+    # raises CatalogUnavailableError if both attempts fail — the reasoning
+    # loop handles that as an explicit degraded state.
+    result = None
+    last_failure = None
+    for attempt in (1, 2):
+        try:
+            result = vizier.query_region(
+                center, radius=radius_deg * u.deg, catalog=GLADE_CATALOG_ID
+            )
+        except Exception as exc:
+            last_failure = f"GLADE query via VizieR raised: {exc}"
+        else:
+            if len(result) > 0:
+                break
+            last_failure = (
+                f"VizieR returned zero result tables for GLADE+ ({GLADE_CATALOG_ID}) "
+                "around the skymap's peak-probability position — treating as a "
+                "service/query failure, not as 'no galaxies in region'."
+            )
+        if attempt == 1:
+            log.warning("GLADE query attempt 1 failed (%s); retrying once", last_failure)
+            time.sleep(3)
+    else:
+        raise CatalogUnavailableError(last_failure)
 
     table = result[0]
     candidates: list[GalaxyCandidate] = []

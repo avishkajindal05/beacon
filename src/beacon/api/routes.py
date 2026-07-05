@@ -28,7 +28,9 @@ from beacon.api.auth import (
 from beacon.llm.reasoning import triage_event
 from beacon.llm.tools import TriageContext
 from beacon.llm.verdict import persist_triage_result
+from beacon.notify.notifier import notification_from_verdict, notify_new_verdict
 from beacon.storage.models import Event, EvidenceRecord, Verdict
+from dataclasses import replace
 
 log = logging.getLogger("beacon.api")
 router = APIRouter()
@@ -188,10 +190,17 @@ def reevaluate(
         result,
         supersedes_verdict_id=prior.verdict_id if prior else None,
     )
+
+    # Verdict is persisted; a notification failure must not fail this
+    # request (notify_new_verdict catches per-channel and reports status).
+    notification = replace(notification_from_verdict(verdict), is_reevaluation=True)
+    notify_status = notify_new_verdict(notification)
+
     return {
         **_verdict_summary(verdict),
         "supersedes": prior.verdict_id if prior else None,
         "session_stats": verdict.ranked_targets[0]["session_stats"],
+        "notifications": notify_status,
     }
 
 
