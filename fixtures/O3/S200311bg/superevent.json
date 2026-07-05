@@ -1,0 +1,86 @@
+{
+  "superevent_id": "S200311bg",
+  "gw_id": null,
+  "category": "Production",
+  "created": "2020-03-11 11:59:09 UTC",
+  "submitter": "emfollow",
+  "em_type": null,
+  "t_start": 1267963150.372559,
+  "t_0": 1267963151.397788,
+  "t_end": 1267963152.441288,
+  "far": 8.9393898340763e-26,
+  "time_coinc_far": null,
+  "space_coinc_far": null,
+  "labels": [
+    "EM_READY",
+    "PE_READY",
+    "ADVOK",
+    "EM_Selected",
+    "SKYMAP_READY",
+    "EMBRIGHT_READY",
+    "PASTRO_READY",
+    "DQOK",
+    "GCN_PRELIM_SENT"
+  ],
+  "links": {
+    "self": "https://gracedb.ligo.org/api/v2/superevents/S200311bg/",
+    "labels": "https://gracedb.ligo.org/api/v2/superevents/S200311bg/labels/",
+    "logs": "https://gracedb.ligo.org/api/v2/superevents/S200311bg/logs/",
+    "files": "https://gracedb.ligo.org/api/v2/superevents/S200311bg/files/",
+    "voevents": "https://gracedb.ligo.org/api/v2/superevents/S200311bg/voevents/",
+    "emobservations": "https://gracedb.ligo.org/api/v2/superevents/S200311bg/emobservations/"
+  },
+  "preferred_event_data": {
+    "graceid": "G367788",
+    "group": "CBC",
+    "pipeline": "gstlal",
+    "search": "AllSky",
+    "submitter": "gstlalcbc",
+    "created": "2020-03-11 11:59:17 UTC",
+    "gpstime": 1267963151.397788,
+    "reporting_latency": 23.602212,
+    "instruments": "H1,L1,V1",
+    "nevents": 3,
+    "offline": false,
+    "far": 8.9393898340763e-26,
+    "far_is_upper_limit": false,
+    "likelihood": 50.753441726255,
+    "labels": [
+      "SKYMAP_READY",
+      "EMBRIGHT_READY",
+      "PASTRO_READY"
+    ],
+    "extra_attributes": {
+      "SingleInspiral": [
+        {
+          "ifo": "H1",
+          "end_time": 1267963151,
+          "end_time_ns": 397788350
+        },
+        {
+          "ifo": "L1",
+          "end_time": 1267963151,
+          "end_time_ns": 391448595
+        },
+        {
+          "ifo": "V1",
+          "end_time": 1267963151,
+          "end_time_ns": 371995724
+        }
+      ]
+    },
+    "superevent": "S200311bg",
+    "processing_status": null,
+    "content_id": null,
+    "links": {
+      "neighbors": "https://gracedb.ligo.org/api/v2/events/G367788/neighbors/",
+      "log": "https://gracedb.ligo.org/api/v2/events/G367788/log/",
+      "emobservations": "https://gracedb.ligo.org/api/v2/events/G367788/emobservation/",
+      "files": "https://gracedb.ligo.org/api/v2/events/G367788/files/",
+      "labels": "https://gracedb.ligo.org/api/v2/events/G367788/labels/",
+      "self": "https://gracedb.ligo.org/api/v2/events/G367788",
+      "tags": "https://gracedb.ligo.org/api/v2/events/G367788/tag/"
+    }
+  },
+  "pipeline_preferred_events": {}
+}

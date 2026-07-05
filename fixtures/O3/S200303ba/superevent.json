@@ -1,0 +1,85 @@
+{
+  "superevent_id": "S200303ba",
+  "gw_id": null,
+  "category": "Production",
+  "created": "2020-03-03 12:16:14 UTC",
+  "submitter": "emfollow",
+  "em_type": null,
+  "t_start": 1267272965.708772,
+  "t_0": 1267272966.710855,
+  "t_end": 1267272967.719483,
+  "far": 1.3156162340729e-08,
+  "time_coinc_far": null,
+  "space_coinc_far": null,
+  "labels": [
+    "EM_READY",
+    "PE_READY",
+    "ADVNO",
+    "EM_Selected",
+    "SKYMAP_READY",
+    "EMBRIGHT_READY",
+    "PASTRO_READY",
+    "DQOK"
+  ],
+  "links": {
+    "self": "https://gracedb.ligo.org/api/v2/superevents/S200303ba/",
+    "labels": "https://gracedb.ligo.org/api/v2/superevents/S200303ba/labels/",
+    "logs": "https://gracedb.ligo.org/api/v2/superevents/S200303ba/logs/",
+    "files": "https://gracedb.ligo.org/api/v2/superevents/S200303ba/files/",
+    "voevents": "https://gracedb.ligo.org/api/v2/superevents/S200303ba/voevents/",
+    "emobservations": "https://gracedb.ligo.org/api/v2/superevents/S200303ba/emobservations/"
+  },
+  "preferred_event_data": {
+    "graceid": "G366412",
+    "group": "CBC",
+    "pipeline": "gstlal",
+    "search": "AllSky",
+    "submitter": "gstlalcbc",
+    "created": "2020-03-03 12:16:17 UTC",
+    "gpstime": 1267272966.710855,
+    "reporting_latency": 28.289145,
+    "instruments": "H1,L1,V1",
+    "nevents": 1,
+    "offline": false,
+    "far": 1.3156162340729e-08,
+    "far_is_upper_limit": false,
+    "likelihood": 12.851908990645,
+    "labels": [
+      "SKYMAP_READY",
+      "EMBRIGHT_READY",
+      "PASTRO_READY"
+    ],
+    "extra_attributes": {
+      "SingleInspiral": [
+        {
+          "ifo": "H1",
+          "end_time": 1267272966,
+          "end_time_ns": 704101563
+        },
+        {
+          "ifo": "L1",
+          "end_time": 1267272966,
+          "end_time_ns": 704589844
+        },
+        {
+          "ifo": "V1",
+          "end_time": 1267272966,
+          "end_time_ns": 710854724
+        }
+      ]
+    },
+    "superevent": "S200303ba",
+    "processing_status": null,
+    "content_id": null,
+    "links": {
+      "neighbors": "https://gracedb.ligo.org/api/v2/events/G366412/neighbors/",
+      "log": "https://gracedb.ligo.org/api/v2/events/G366412/log/",
+      "emobservations": "https://gracedb.ligo.org/api/v2/events/G366412/emobservation/",
+      "files": "https://gracedb.ligo.org/api/v2/events/G366412/files/",
+      "labels": "https://gracedb.ligo.org/api/v2/events/G366412/labels/",
+      "self": "https://gracedb.ligo.org/api/v2/events/G366412",
+      "tags": "https://gracedb.ligo.org/api/v2/events/G366412/tag/"
+    }
+  },
+  "pipeline_preferred_events": {}
+}

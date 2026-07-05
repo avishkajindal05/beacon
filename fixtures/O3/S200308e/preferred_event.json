@@ -1,0 +1,52 @@
+{
+  "graceid": "G367118",
+  "group": "CBC",
+  "pipeline": "MBTAOnline",
+  "search": "AllSky",
+  "submitter": "mbtaalert",
+  "created": "2020-03-08 01:20:10 UTC",
+  "gpstime": 1267665585.595546,
+  "reporting_latency": 42.404454,
+  "instruments": "H1,L1,V1",
+  "nevents": 2,
+  "offline": false,
+  "far": 3.618608e-09,
+  "far_is_upper_limit": false,
+  "likelihood": null,
+  "labels": [
+    "SKYMAP_READY",
+    "EMBRIGHT_READY",
+    "PASTRO_READY"
+  ],
+  "extra_attributes": {
+    "SingleInspiral": [
+      {
+        "ifo": "H1",
+        "end_time": 1267665585,
+        "end_time_ns": 607177734
+      },
+      {
+        "ifo": "L1",
+        "end_time": 1267665585,
+        "end_time_ns": 595546007
+      },
+      {
+        "ifo": "V1",
+        "end_time": 1267665585,
+        "end_time_ns": 614763975
+      }
+    ]
+  },
+  "superevent": "S200308e",
+  "processing_status": null,
+  "content_id": null,
+  "links": {
+    "neighbors": "https://gracedb.ligo.org/api/v2/events/G367118/neighbors/",
+    "log": "https://gracedb.ligo.org/api/v2/events/G367118/log/",
+    "emobservations": "https://gracedb.ligo.org/api/v2/events/G367118/emobservation/",
+    "files": "https://gracedb.ligo.org/api/v2/events/G367118/files/",
+    "labels": "https://gracedb.ligo.org/api/v2/events/G367118/labels/",
+    "self": "https://gracedb.ligo.org/api/v2/events/G367118",
+    "tags": "https://gracedb.ligo.org/api/v2/events/G367118/tag/"
+  }
+}

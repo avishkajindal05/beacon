@@ -1,0 +1,47 @@
+{
+  "graceid": "G365431",
+  "group": "CBC",
+  "pipeline": "pycbc",
+  "search": "AllSky",
+  "submitter": "pycbclive",
+  "created": "2020-02-25 06:06:39 UTC",
+  "gpstime": 1266645879.396973,
+  "reporting_latency": 137.603027,
+  "instruments": "H1,L1",
+  "nevents": 2,
+  "offline": false,
+  "far": 9.1858829425072e-09,
+  "far_is_upper_limit": false,
+  "likelihood": 0.0,
+  "labels": [
+    "SKYMAP_READY",
+    "EMBRIGHT_READY",
+    "PASTRO_READY"
+  ],
+  "extra_attributes": {
+    "SingleInspiral": [
+      {
+        "ifo": "L1",
+        "end_time": 1266645879,
+        "end_time_ns": 401367188
+      },
+      {
+        "ifo": "H1",
+        "end_time": 1266645879,
+        "end_time_ns": 396972656
+      }
+    ]
+  },
+  "superevent": "S200225q",
+  "processing_status": null,
+  "content_id": null,
+  "links": {
+    "neighbors": "https://gracedb.ligo.org/api/v2/events/G365431/neighbors/",
+    "log": "https://gracedb.ligo.org/api/v2/events/G365431/log/",
+    "emobservations": "https://gracedb.ligo.org/api/v2/events/G365431/emobservation/",
+    "files": "https://gracedb.ligo.org/api/v2/events/G365431/files/",
+    "labels": "https://gracedb.ligo.org/api/v2/events/G365431/labels/",
+    "self": "https://gracedb.ligo.org/api/v2/events/G365431",
+    "tags": "https://gracedb.ligo.org/api/v2/events/G365431/tag/"
+  }
+}

@@ -1,0 +1,47 @@
+{
+  "graceid": "G366190",
+  "group": "CBC",
+  "pipeline": "gstlal",
+  "search": "AllSky",
+  "submitter": "gstlalcbc",
+  "created": "2020-03-02 01:58:38 UTC",
+  "gpstime": 1267149509.519119,
+  "reporting_latency": 26.480881,
+  "instruments": "H1,V1",
+  "nevents": 1,
+  "offline": false,
+  "far": 9.3490906894029e-09,
+  "far_is_upper_limit": false,
+  "likelihood": 13.256570599309,
+  "labels": [
+    "SKYMAP_READY",
+    "EMBRIGHT_READY",
+    "PASTRO_READY"
+  ],
+  "extra_attributes": {
+    "SingleInspiral": [
+      {
+        "ifo": "H1",
+        "end_time": 1267149509,
+        "end_time_ns": 519118879
+      },
+      {
+        "ifo": "V1",
+        "end_time": 1267149509,
+        "end_time_ns": 527343750
+      }
+    ]
+  },
+  "superevent": "S200302c",
+  "processing_status": null,
+  "content_id": null,
+  "links": {
+    "neighbors": "https://gracedb.ligo.org/api/v2/events/G366190/neighbors/",
+    "log": "https://gracedb.ligo.org/api/v2/events/G366190/log/",
+    "emobservations": "https://gracedb.ligo.org/api/v2/events/G366190/emobservation/",
+    "files": "https://gracedb.ligo.org/api/v2/events/G366190/files/",
+    "labels": "https://gracedb.ligo.org/api/v2/events/G366190/labels/",
+    "self": "https://gracedb.ligo.org/api/v2/events/G366190",
+    "tags": "https://gracedb.ligo.org/api/v2/events/G366190/tag/"
+  }
+}

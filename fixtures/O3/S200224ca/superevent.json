@@ -1,0 +1,86 @@
+{
+  "superevent_id": "S200224ca",
+  "gw_id": null,
+  "category": "Production",
+  "created": "2020-02-24 22:22:50 UTC",
+  "submitter": "emfollow",
+  "em_type": null,
+  "t_start": 1266618171.378418,
+  "t_0": 1266618172.378418,
+  "t_end": 1266618173.458359,
+  "far": 1.6050019527204e-11,
+  "time_coinc_far": null,
+  "space_coinc_far": null,
+  "labels": [
+    "EM_READY",
+    "PE_READY",
+    "ADVOK",
+    "EM_Selected",
+    "SKYMAP_READY",
+    "EMBRIGHT_READY",
+    "PASTRO_READY",
+    "DQOK",
+    "GCN_PRELIM_SENT"
+  ],
+  "links": {
+    "self": "https://gracedb.ligo.org/api/v2/superevents/S200224ca/",
+    "labels": "https://gracedb.ligo.org/api/v2/superevents/S200224ca/labels/",
+    "logs": "https://gracedb.ligo.org/api/v2/superevents/S200224ca/logs/",
+    "files": "https://gracedb.ligo.org/api/v2/superevents/S200224ca/files/",
+    "voevents": "https://gracedb.ligo.org/api/v2/superevents/S200224ca/voevents/",
+    "emobservations": "https://gracedb.ligo.org/api/v2/superevents/S200224ca/emobservations/"
+  },
+  "preferred_event_data": {
+    "graceid": "G365380",
+    "group": "CBC",
+    "pipeline": "pycbc",
+    "search": "AllSky",
+    "submitter": "pycbclive",
+    "created": "2020-02-24 22:24:24 UTC",
+    "gpstime": 1266618172.405762,
+    "reporting_latency": 109.594238,
+    "instruments": "H1,L1,V1",
+    "nevents": 3,
+    "offline": false,
+    "far": 1.6050019527204e-11,
+    "far_is_upper_limit": false,
+    "likelihood": 0.0,
+    "labels": [
+      "SKYMAP_READY",
+      "EMBRIGHT_READY",
+      "PASTRO_READY"
+    ],
+    "extra_attributes": {
+      "SingleInspiral": [
+        {
+          "ifo": "V1",
+          "end_time": 1266618172,
+          "end_time_ns": 379394531
+        },
+        {
+          "ifo": "L1",
+          "end_time": 1266618172,
+          "end_time_ns": 404296875
+        },
+        {
+          "ifo": "H1",
+          "end_time": 1266618172,
+          "end_time_ns": 405761719
+        }
+      ]
+    },
+    "superevent": "S200224ca",
+    "processing_status": null,
+    "content_id": null,
+    "links": {
+      "neighbors": "https://gracedb.ligo.org/api/v2/events/G365380/neighbors/",
+      "log": "https://gracedb.ligo.org/api/v2/events/G365380/log/",
+      "emobservations": "https://gracedb.ligo.org/api/v2/events/G365380/emobservation/",
+      "files": "https://gracedb.ligo.org/api/v2/events/G365380/files/",
+      "labels": "https://gracedb.ligo.org/api/v2/events/G365380/labels/",
+      "self": "https://gracedb.ligo.org/api/v2/events/G365380",
+      "tags": "https://gracedb.ligo.org/api/v2/events/G365380/tag/"
+    }
+  },
+  "pipeline_preferred_events": {}
+}

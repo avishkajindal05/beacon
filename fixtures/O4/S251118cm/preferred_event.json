@@ -1,0 +1,48 @@
+{
+  "graceid": "G619011",
+  "group": "CBC",
+  "pipeline": "pycbc",
+  "search": "AllSky",
+  "submitter": "pycbc-live",
+  "created": "2025-11-18 12:43:15 UTC",
+  "gpstime": 1447504872.731934,
+  "reporting_latency": 141.064503,
+  "instruments": "H1,L1",
+  "nevents": 2,
+  "offline": false,
+  "far": 5.901454658684518e-06,
+  "far_is_upper_limit": false,
+  "likelihood": 8.858882843689178,
+  "labels": [
+    "SKYMAP_READY",
+    "EMBRIGHT_READY",
+    "PASTRO_READY",
+    "SNR_OPTIMIZED"
+  ],
+  "extra_attributes": {
+    "SingleInspiral": [
+      {
+        "ifo": "H1",
+        "end_time": 1447504872,
+        "end_time_ns": 734863281
+      },
+      {
+        "ifo": "L1",
+        "end_time": 1447504872,
+        "end_time_ns": 731933594
+      }
+    ]
+  },
+  "superevent": "S251118cm",
+  "processing_status": null,
+  "content_id": null,
+  "links": {
+    "neighbors": "https://gracedb.ligo.org/api/v2/events/G619011/neighbors/",
+    "log": "https://gracedb.ligo.org/api/v2/events/G619011/log/",
+    "emobservations": "https://gracedb.ligo.org/api/v2/events/G619011/emobservation/",
+    "files": "https://gracedb.ligo.org/api/v2/events/G619011/files/",
+    "labels": "https://gracedb.ligo.org/api/v2/events/G619011/labels/",
+    "self": "https://gracedb.ligo.org/api/v2/events/G619011",
+    "tags": "https://gracedb.ligo.org/api/v2/events/G619011/tag/"
+  }
+}

@@ -1,0 +1,10 @@
+gcn-kafka>=0.3
+ligo-gracedb>=2.15
+astropy>=6.0
+astropy-healpix>=1.0
+astroquery>=0.4.7
+astroplan>=0.10
+python-dotenv>=1.0
+pyyaml>=6.0
+sqlalchemy>=2.0
+psycopg[binary]>=3.1

@@ -1,0 +1,97 @@
+{
+  "superevent_id": "S251117bq",
+  "gw_id": null,
+  "category": "Production",
+  "created": "2025-11-17 10:54:57 UTC",
+  "submitter": "read-cvmfs-emfollow",
+  "em_type": null,
+  "t_start": 1447412087.990151,
+  "t_0": 1447412088.990723,
+  "t_end": 1447412089.990723,
+  "far": 1.323749082932128e-05,
+  "time_coinc_far": null,
+  "space_coinc_far": null,
+  "labels": [
+    "EM_READY",
+    "SKYMAP_READY",
+    "EMBRIGHT_READY",
+    "PASTRO_READY",
+    "DQOK",
+    "LOW_SIGNIF_PRELIM_SENT",
+    "LOW_SIGNIF_LOCKED"
+  ],
+  "links": {
+    "self": "https://gracedb.ligo.org/api/v2/superevents/S251117bq/",
+    "labels": "https://gracedb.ligo.org/api/v2/superevents/S251117bq/labels/",
+    "logs": "https://gracedb.ligo.org/api/v2/superevents/S251117bq/logs/",
+    "files": "https://gracedb.ligo.org/api/v2/superevents/S251117bq/files/",
+    "voevents": "https://gracedb.ligo.org/api/v2/superevents/S251117bq/voevents/",
+    "emobservations": "https://gracedb.ligo.org/api/v2/superevents/S251117bq/emobservations/"
+  },
+  "preferred_event_data": {
+    "graceid": "G618584",
+    "group": "CBC",
+    "pipeline": "pycbc",
+    "search": "AllSky",
+    "submitter": "pycbc-live",
+    "created": "2025-11-17 10:56:23 UTC",
+    "gpstime": 1447412088.990723,
+    "reporting_latency": 112.680526,
+    "instruments": "H1,L1",
+    "nevents": 2,
+    "offline": false,
+    "far": 1.323749082932128e-05,
+    "far_is_upper_limit": false,
+    "likelihood": 8.657115890133275,
+    "labels": [
+      "SKYMAP_READY",
+      "EMBRIGHT_READY",
+      "PASTRO_READY",
+      "SNR_OPTIMIZED"
+    ],
+    "extra_attributes": {
+      "SingleInspiral": [
+        {
+          "ifo": "H1",
+          "end_time": 1447412088,
+          "end_time_ns": 991699219
+        },
+        {
+          "ifo": "L1",
+          "end_time": 1447412088,
+          "end_time_ns": 990722656
+        }
+      ]
+    },
+    "superevent": "S251117bq",
+    "processing_status": null,
+    "content_id": null,
+    "links": {
+      "neighbors": "https://gracedb.ligo.org/api/v2/events/G618584/neighbors/",
+      "log": "https://gracedb.ligo.org/api/v2/events/G618584/log/",
+      "emobservations": "https://gracedb.ligo.org/api/v2/events/G618584/emobservation/",
+      "files": "https://gracedb.ligo.org/api/v2/events/G618584/files/",
+      "labels": "https://gracedb.ligo.org/api/v2/events/G618584/labels/",
+      "self": "https://gracedb.ligo.org/api/v2/events/G618584",
+      "tags": "https://gracedb.ligo.org/api/v2/events/G618584/tag/"
+    }
+  },
+  "pipeline_preferred_events": {
+    "pycbc": {
+      "graceid": "G618584",
+      "group": "CBC",
+      "pipeline": "pycbc",
+      "search": "AllSky",
+      "gpstime": "1447412088.990723",
+      "far": 1.323749082932128e-05
+    },
+    "MBTA": {
+      "graceid": "G618581",
+      "group": "CBC",
+      "pipeline": "MBTA",
+      "search": "AllSky",
+      "gpstime": "1447412088.990151",
+      "far": 8.553753e-06
+    }
+  }
+}
