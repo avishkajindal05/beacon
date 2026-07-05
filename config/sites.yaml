@@ -1,0 +1,27 @@
+# Day 3: configurable site/instrument list for telescope visibility windows.
+#
+# Two ways to locate a site:
+#   - `astropy_site: <name>` — resolved via astropy.coordinates.EarthLocation's
+#     built-in registry (IAU/astropy site database). Simplest for well-known
+#     observatories; run `EarthLocation.get_site_names()` to see options.
+#   - `latitude_deg` / `longitude_deg` / `elevation_m` — explicit coordinates,
+#     for sites not in astropy's registry (e.g. a private/amateur site).
+#
+# min_altitude_deg: elevation cutoff below which the site can't point there
+# (horizon obstructions, airmass/dome limits) — a per-site observing
+# constraint, not a universal physical horizon.
+sites:
+  - name: Palomar Observatory
+    astropy_site: Palomar
+    instrument: P48/ZTF
+    min_altitude_deg: 30
+
+  - name: La Silla Observatory
+    astropy_site: La Silla Observatory
+    instrument: generic
+    min_altitude_deg: 30
+
+  - name: Roque de los Muchachos
+    astropy_site: Roque de los Muchachos
+    instrument: generic
+    min_altitude_deg: 25
