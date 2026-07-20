@@ -1,0 +1,26 @@
+{
+  "superevent_id": "GW170817",
+  "gw_id": "GW170817",
+  "category": "Production",
+  "t_0": 1187008882.4,
+  "t_start": 1187008880.4,
+  "t_end": 1187008884.4,
+  "far": 3.168808781402895e-15,
+  "em_type": null,
+  "time_coinc_far": null,
+  "space_coinc_far": null,
+  "labels": [
+    "ADVOK",
+    "GWTC-1-confident"
+  ],
+  "preferred_event_data": {
+    "graceid": "G298048",
+    "group": "CBC",
+    "pipeline": "gstlal",
+    "search": "AllSky",
+    "gpstime": 1187008882.4,
+    "far": 3.168808781402895e-15,
+    "instruments": "H1,L1,V1"
+  },
+  "source_note": "Reconstructed from the public GWOSC event API + LIGO DCC LIGO-P1800381 skymap release, not from GraceDB (see script docstring) \u2014 this is not a raw GraceDB superevent.json dump like the other 20 fixtures."
+}
