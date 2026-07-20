@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<!--
+  V2 Day 18: simple local read-only dashboard.
+
+  Not the PRD §17 Phase 3 multi-org dashboard UI — this is a throwaway
+  local tool: "let me see triage output without curling the API by hand."
+  No auth beyond the existing X-API-Key header (entered below, kept only
+  in this browser's localStorage), no multi-org concerns, no new backend
+  routes — every request here hits an endpoint that already exists in
+  api/routes.py, and only ever with GET.
+
+  How to open:
+    1. Run the API (see README.md): uvicorn beacon.api.app:create_default_app --factory
+    2. Serve this file over HTTP so its fetch() calls aren't blocked as
+       file:// requests by some browsers — from this directory:
+         python -m http.server 8080
+       then open http://localhost:8080/index.html
+    3. Enter the API base URL and an API key (any role — every route this
+       page calls only needs an authenticated key, not infra_admin) in
+       the settings bar, click Connect.
+
+  Built with Mara's "why is this ranked here" need in mind (CLAUDE.md
+  "Who This Is For"): the verdict narrative and its cited evidence are
+  the most visually prominent things on the page, not an afterthought.
+-->
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Beacon — Local Dashboard</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f6f5f2;
+    --panel: #ffffff;
+    --border: #ddd8ce;
+    --text: #24211c;
+    --muted: #6b6659;
+    --accent: #a35a2f;
+    --accent-soft: #f1e3d8;
+    --ok: #3a7a4a;
+    --warn: #b8862f;
+    --bad: #b2402f;
+    --mono: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1b1a17;
+      --panel: #26241f;
+      --border: #3c392f;
+      --text: #ece7dc;
+      --muted: #a8a291;
+      --accent: #e0975c;
+      --accent-soft: #3a2c1f;
+      --ok: #6fbf7f;
+      --warn: #e0b34d;
+      --bad: #e0705c;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: Georgia, "Iowan Old Style", serif;
+    background: var(--bg);
+    color: var(--text);
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    overflow: hidden;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.75rem 1.25rem;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    flex-wrap: wrap;
+  }
+  header h1 {
+    font-size: 1.1rem;
+    margin: 0 1rem 0 0;
+    white-space: nowrap;
+  }
+  header .tag {
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    color: var(--muted);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 0.15rem 0.6rem;
+  }
+  header input {
+    font-family: var(--mono);
+    font-size: 0.8rem;
+    padding: 0.35rem 0.5rem;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--bg);
+    color: var(--text);
+  }
+  header input#apiUrl { width: 15rem; }
+  header input#apiKey { width: 12rem; }
+  header button {
+    font-family: inherit;
+    font-size: 0.85rem;
+    padding: 0.4rem 0.9rem;
+    border-radius: 6px;
+    border: 1px solid var(--accent);
+    background: var(--accent);
+    color: #fff;
+    cursor: pointer;
+  }
+  header button:hover { opacity: 0.9; }
+  #status { font-size: 0.8rem; color: var(--muted); margin-left: auto; }
+  main {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 320px 1fr;
+    overflow: hidden;
+  }
+  nav {
+    overflow-y: auto;
+    border-right: 1px solid var(--border);
+    background: var(--panel);
+  }
+  nav .event-row {
+    padding: 0.7rem 1rem;
+    border-bottom: 1px solid var(--border);
+    cursor: pointer;
+  }
+  nav .event-row:hover { background: var(--accent-soft); }
+  nav .event-row.selected { background: var(--accent-soft); border-left: 3px solid var(--accent); }
+  nav .event-row .id { font-family: var(--mono); font-weight: bold; }
+  nav .event-row .meta { font-size: 0.75rem; color: var(--muted); margin-top: 0.2rem; }
+  section#detail {
+    overflow-y: auto;
+    padding: 1.5rem 2rem;
+  }
+  .empty { color: var(--muted); font-style: italic; }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 1.25rem 1.5rem;
+    margin-bottom: 1.25rem;
+  }
+  .card h2 {
+    font-size: 1rem;
+    margin: 0 0 0.75rem 0;
+    color: var(--accent);
+  }
+  .kv { display: grid; grid-template-columns: auto 1fr; gap: 0.3rem 1rem; font-size: 0.85rem; }
+  .kv dt { color: var(--muted); font-family: var(--mono); }
+  .kv dd { margin: 0; }
+  .verdict-text {
+    white-space: pre-wrap;
+    line-height: 1.55;
+    font-size: 0.95rem;
+  }
+  .verdict-text .cite {
+    background: var(--accent-soft);
+    color: var(--accent);
+    border-radius: 4px;
+    padding: 0 0.3rem;
+    font-family: var(--mono);
+    font-size: 0.82em;
+  }
+  table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+  th, td { text-align: left; padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { color: var(--muted); font-weight: normal; font-family: var(--mono); }
+  code { font-family: var(--mono); font-size: 0.85em; }
+  .badge { display: inline-block; padding: 0.1rem 0.5rem; border-radius: 999px; font-size: 0.72rem; font-family: var(--mono); }
+  .badge.current { background: var(--ok); color: #fff; }
+  .badge.superseded { background: var(--muted); color: #fff; }
+  .badge.unknown { background: var(--bad); color: #fff; }
+  details summary { cursor: pointer; color: var(--muted); font-size: 0.8rem; }
+  pre.payload { max-height: 240px; overflow: auto; font-size: 0.75rem; background: var(--bg); padding: 0.6rem; border-radius: 6px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Beacon</h1>
+  <span class="tag">local dashboard · read-only</span>
+  <input id="apiUrl" placeholder="API base URL" value="http://localhost:8000" />
+  <input id="apiKey" placeholder="X-API-Key" type="password" />
+  <button id="connectBtn">Connect</button>
+  <span id="status"></span>
+</header>
+
+<main>
+  <nav id="eventList"><div class="empty" style="padding:1rem">Not connected.</div></nav>
+  <section id="detail"><div class="empty">Select an event once connected.</div></section>
+</main>
+
+<script>
+const el = (id) => document.getElementById(id);
+
+function loadSettings() {
+  el('apiUrl').value = localStorage.getItem('beacon.apiUrl') || el('apiUrl').value;
+  el('apiKey').value = localStorage.getItem('beacon.apiKey') || '';
+}
+function saveSettings() {
+  localStorage.setItem('beacon.apiUrl', el('apiUrl').value.trim());
+  localStorage.setItem('beacon.apiKey', el('apiKey').value.trim());
+}
+
+async function apiGet(path) {
+  const base = el('apiUrl').value.trim().replace(/\/$/, '');
+  const res = await fetch(base + path, {
+    headers: { 'X-API-Key': el('apiKey').value.trim() },
+  });
+  if (!res.ok) {
+    let detail = res.statusText;
+    try { detail = (await res.json()).detail || detail; } catch (e) {}
+    throw new Error(`${res.status} ${detail}`);
+  }
+  return res.json();
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  }[c]));
+}
+
+// Highlight [evidence: id, id, ...] citations inline in verdict narrative text.
+function renderVerdictText(text) {
+  const escaped = escapeHtml(text);
+  return escaped.replace(/\[evidence:([^\]]+)\]/g, (m, ids) =>
+    `<span class="cite">[evidence:${escapeHtml(ids)}]</span>`
+  );
+}
+
+let selectedId = null;
+
+async function refreshEventList() {
+  const listEl = el('eventList');
+  try {
+    const events = await apiGet('/events');
+    if (events.length === 0) {
+      listEl.innerHTML = '<div class="empty" style="padding:1rem">No events yet.</div>';
+      return;
+    }
+    listEl.innerHTML = events.map(e => `
+      <div class="event-row ${e.superevent_id === selectedId ? 'selected' : ''}" data-id="${escapeHtml(e.superevent_id)}">
+        <div class="id">${escapeHtml(e.superevent_id)}</div>
+        <div class="meta">${escapeHtml(e.category)} · FAR ${e.far !== null ? e.far.toExponential(2) : '—'} Hz · ${e.n_verdicts} verdict${e.n_verdicts === 1 ? '' : 's'}</div>
+      </div>
+    `).join('');
+    listEl.querySelectorAll('.event-row').forEach(row => {
+      row.addEventListener('click', () => selectEvent(row.dataset.id));
+    });
+    el('status').textContent = `${events.length} event(s) loaded`;
+  } catch (err) {
+    listEl.innerHTML = `<div class="empty" style="padding:1rem;color:var(--bad)">Failed to load events: ${escapeHtml(err.message)}</div>`;
+  }
+}
+
+async function selectEvent(sid) {
+  selectedId = sid;
+  document.querySelectorAll('.event-row').forEach(r => r.classList.toggle('selected', r.dataset.id === sid));
+
+  const detailEl = el('detail');
+  detailEl.innerHTML = '<div class="empty">Loading…</div>';
+
+  try {
+    const [detail, verdicts, evidence] = await Promise.all([
+      apiGet(`/events/${encodeURIComponent(sid)}`),
+      apiGet(`/events/${encodeURIComponent(sid)}/verdicts`),
+      apiGet(`/events/${encodeURIComponent(sid)}/evidence`),
+    ]);
+
+    let html = `
+      <div class="card">
+        <h2>${escapeHtml(sid)}</h2>
+        <dl class="kv">
+          <dt>source</dt><dd>${escapeHtml(detail.source)}</dd>
+          <dt>category</dt><dd>${escapeHtml(detail.category)}</dd>
+          <dt>t_0 (GPS)</dt><dd>${detail.t_0_gps}</dd>
+          <dt>FAR</dt><dd>${detail.far !== null ? detail.far.toExponential(3) + ' Hz' : '—'}</dd>
+          <dt>ingested</dt><dd>${escapeHtml(detail.ingested_at)}</dd>
+          <dt>evidence records</dt><dd>${detail.n_evidence_records}</dd>
+        </dl>
+      </div>
+    `;
+
+    if (detail.current_verdict) {
+      const cv = detail.current_verdict;
+      const entry = (cv.ranked_targets && cv.ranked_targets[0]) || {};
+      const check = entry.citation_check || {};
+      html += `
+        <div class="card">
+          <h2>Current verdict — why this ranking</h2>
+          <div class="kv" style="margin-bottom:0.75rem">
+            <dt>verdict_id</dt><dd><code>${escapeHtml(cv.verdict_id)}</code></dd>
+            <dt>created</dt><dd>${escapeHtml(cv.created_at)}</dd>
+            <dt>citations</dt><dd>
+              ${(check.valid || []).length} valid
+              ${(check.unknown || []).length ? `, <span class="badge unknown">${check.unknown.length} unknown</span>` : ''}
+            </dd>
+          </div>
+          <div class="verdict-text">${renderVerdictText(entry.text || '(no narrative text)')}</div>
+        </div>
+      `;
+    } else {
+      html += `<div class="card"><h2>Current verdict</h2><div class="empty">No verdict yet for this event.</div></div>`;
+    }
+
+    html += `
+      <div class="card">
+        <h2>Verdict history (${verdicts.length})</h2>
+        <table>
+          <tr><th>verdict_id</th><th>created</th><th>status</th></tr>
+          ${verdicts.map(v => `
+            <tr>
+              <td><code>${escapeHtml(v.verdict_id)}</code></td>
+              <td>${escapeHtml(v.created_at)}</td>
+              <td>${v.is_current
+                ? '<span class="badge current">current</span>'
+                : `<span class="badge superseded">superseded by ${escapeHtml(v.superseded_by || '?')}</span>`}
+              </td>
+            </tr>
+          `).join('')}
+        </table>
+      </div>
+    `;
+
+    html += `
+      <div class="card">
+        <h2>Evidence audit trail (${evidence.length})</h2>
+        <table>
+          <tr><th>evidence_id</th><th>type</th><th>created</th><th></th></tr>
+          ${evidence.map(r => `
+            <tr>
+              <td><code>${escapeHtml(r.evidence_id)}</code></td>
+              <td>${escapeHtml(r.evidence_type)}</td>
+              <td>${escapeHtml(r.created_at)}</td>
+              <td><details><summary>payload</summary><pre class="payload">${escapeHtml(JSON.stringify(r.payload, null, 2))}</pre></details></td>
+            </tr>
+          `).join('')}
+        </table>
+      </div>
+    `;
+
+    detailEl.innerHTML = html;
+  } catch (err) {
+    detailEl.innerHTML = `<div class="empty" style="color:var(--bad)">Failed to load event ${escapeHtml(sid)}: ${escapeHtml(err.message)}</div>`;
+  }
+}
+
+el('connectBtn').addEventListener('click', () => {
+  saveSettings();
+  el('status').textContent = 'connecting…';
+  refreshEventList();
+});
+
+loadSettings();
+if (el('apiKey').value) {
+  refreshEventList();
+}
+</script>
+
+</body>
+</html>

@@ -1,7 +1,8 @@
 """
-Day 10: app factory. The engine and the LLM-client factory are injected so
-tests can run against SQLite + a fake provider; production wiring reads
-DATABASE_URL / LLM_PROVIDER from .env via the library defaults.
+Day 10 / V2 Day 18: app factory. The engine and the LLM-client factory are
+injected so tests can run against SQLite + a fake provider; production
+wiring reads DATABASE_URL / LLM_PROVIDER from .env via the library
+defaults.
 
 Run locally:
     PYTHONPATH=src uvicorn beacon.api.app:create_default_app --factory
@@ -11,6 +12,7 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import Engine
 
 from beacon.api.routes import router
@@ -31,6 +33,19 @@ def create_app(engine: Engine, llm_client_factory: Callable[[], LLMClient]) -> F
     app.state.engine = engine
     app.state.llm_client_factory = llm_client_factory
     app.include_router(router)
+
+    # CORS: the V2 local dashboard (dashboard/index.html) is a standalone
+    # static file, not served by this app, so its browser-side fetch()
+    # calls are cross-origin. This adds no new endpoints/data surface —
+    # it only permits the existing GET routes to be called from a
+    # different local origin. Read-only in effect: the dashboard never
+    # calls the mutating re-evaluate/admin routes.
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=["*"],
+        allow_methods=["GET"],
+        allow_headers=["*"],
+    )
     return app
 
 
