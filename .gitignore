@@ -2,3 +2,7 @@
 __pycache__/
 *.pyc
 
+# Skymaps decoded from live GCN alerts at runtime (autonomous pipeline) —
+# regenerated on the fly, not fixtures to commit.
+fixtures/_live/
+
