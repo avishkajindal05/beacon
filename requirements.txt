@@ -12,3 +12,8 @@ anthropic>=0.116
 google-genai>=2.0
 fastapi>=0.115
 uvicorn>=0.30
+
+# Verification-only (not needed to run Beacon): drives the local dashboard
+# in a real browser for the Day 18/19 render check. After install, run
+# `python -m playwright install chromium` once to fetch the browser.
+playwright>=1.60

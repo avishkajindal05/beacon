@@ -246,7 +246,9 @@ beacon/
   requirements.txt        .env.example
   docker-compose.yml       # local Postgres (V2 — new)
   src/beacon/
-    ingestion/             # GCN Kafka + GraceDB pull            (Day 1 — done)
+    ingestion/             # GCN Kafka listener → auto-triage    (Day 1 + V2 autonomous — done)
+    pipeline/
+      tasks.py                # alert → skymap → triage → persist → notify (V2 — done)
     evidence/
       skymap.py             # HEALPix / multi-order FITS parsing  (Day 2 — done)
       galaxies.py            # GLADE+ cross-match via astroquery   (Day 2 — done)
@@ -573,21 +575,63 @@ Hard-won from V2 Days 15-18:
   many O3/O4/GW170817 fixtures during both the live Gemini run and the
   scripted harness re-run. The `CatalogUnavailableError` retry path is
   still there and still correct; it just isn't the common case anymore.
-- **No browser-automation tool is available in this environment** — the
-  Day 18 dashboard's JS was verified by (a) `node --check` for syntax,
-  and (b) actually executing the real, unmodified script against real
-  captured API JSON via a minimal hand-rolled DOM stub (fake
-  `document`/`localStorage`/`fetch`), confirming every rendered section
-  appears with no `undefined` field leaks. That is **not** the same as
-  confirming real browser layout/CSS/interactivity — do a manual
-  once-over in an actual browser before treating the dashboard as fully
-  verified.
+- **The Day 18 dashboard is now verified in a real browser** — Playwright
+  + Chromium (`pip install playwright && python -m playwright install
+  chromium`; Chromium lands in `~/AppData/Local/ms-playwright/`). A
+  driver boots the real API against real Postgres, serves the static
+  page, enters creds → Connect → selects GW170817, asserts the rendered
+  DOM (22 event rows, verdict + evidence cards, no `undefined` leaks),
+  and screenshots it. The warm cream/serif layout, the terracotta inline
+  `[evidence: …]` citation highlighting, the current/superseded verdict
+  badges, and the expandable evidence payloads all render correctly. The
+  earlier DOM-stub verification stands as the fast/offline check; this is
+  the real-browser confirmation that supersedes the "do a manual
+  once-over" caveat.
+
+Hard-won from V2 autonomous pipeline:
+
+- **The autonomous path is `beacon.pipeline.tasks.triage_alert`** — the
+  Day 1 listener TODO (`from beacon.pipeline.tasks import triage_event`)
+  is now real. `gcn_listener` dispatches each non-retraction GW alert
+  with a skymap to a `ThreadPoolExecutor` (max_workers=2) so a slow
+  reasoning session never blocks the Kafka consumer from polling. The
+  full flow is alert → normalize to a superevent-shaped dict → decode
+  the base64 skymap from `event.skymap` → reasoning session via
+  `get_client()` (Gemini) → persist verdict + evidence → notify. Set
+  `BEACON_AUTO_TRIAGE=0` to fall back to log-only.
+- **`igwn.gwalert` embeds its skymap as base64 in `event.skymap`** — the
+  decoded bytes are the multi-order FITS file (astropy auto-detects gzip
+  by magic number, so one `.multiorder.fits` extension is fine either
+  way). Decoded skymaps are written to `fixtures/_live/` (gitignored,
+  regenerated at runtime, not fixtures to commit). Some early
+  PRELIMINARY notices legitimately have no skymap yet — that returns
+  None and is skipped, not an error.
+- **The alert has no GraceDB `category` and its time is ISO, not GPS** —
+  `alert_to_superevent()` normalizes: ISO `event.time` → GPS via
+  `astropy.time.Time(...).gps`, `category` defaulted to `"Production"`,
+  and LVK's `external_coinc` block mapped into the same
+  em_type/time_coinc_far/space_coinc_far fields the fixtures use, so
+  nothing downstream needs an alert-specific path.
+- **Autonomous triage burns Gemini quota fast** — ~8 LLM calls per
+  session × the free tier's ~20 requests/day ≈ two auto-triaged alerts
+  per day before a 429. The wiring was verified end-to-end with a
+  scripted client against a synthesized alert carrying a *real*
+  base64-embedded fixture skymap (decoded byte-identically, full
+  reasoning loop, real 325-galaxy GLADE cross-match, persisted to real
+  Postgres with `skymap_path` set) — deterministic, no quota spent. A
+  live-Gemini triage triggered by a *real* Kafka alert hasn't been
+  observed yet (needs a real alert to arrive *and* spare quota), but
+  every component on that path is individually verified live.
+- **Re-evaluation-readiness is handled**: `triage_alert` sets
+  `Event.skymap_path` after persisting, so an auto-triaged event can
+  later be re-evaluated via `POST /events/{id}/reevaluate` without the
+  409-missing-skymap_path error from the Day 10-11 gotcha.
 
 ## Functional Requirements → Where They Live
 
 | # | Requirement (PRD §9) | Module | Sprint day |
 |---|---|---|---|
-| 1 | Ingest GW + neutrino alerts | `ingestion/` | 1 (done) |
+| 1 | Ingest GW + neutrino alerts | `ingestion/` + `pipeline/` | 1 (done); **now autonomous (V2)** — a live GW alert with a skymap is auto-triaged end-to-end (alert → verdict → notification), no human in the loop; see Known Gotchas |
 | 2 | Parse VOEvent/JSON + HEALPix skymaps | `evidence/skymap.py` | 2 (done) |
 | 3 | Galaxy catalog cross-match | `evidence/galaxies.py` | 2 (done — **live GLADE retest now passed**, V2 Day 16-17: the VizieR outage from Day 2 has resolved, hundreds of real galaxies returned across many fixtures; see Known Gotchas) |
 | 4 | Telescope visibility windows | `evidence/visibility.py` | 3 (done) |
@@ -598,6 +642,7 @@ Hard-won from V2 Days 15-18:
 | 9 | Manual re-evaluation | `api/routes.py` | 11 (done — new verdict, prior preserved + chained, verified over HTTP) |
 | 10 | Slack/email notification | `notify/` | 12 (done — Slack live-capable, failure-isolated fan-out; email/SMTP intentionally pinned, see V2 Scope) |
 | 11 | Full evidence/verdict audit history | `storage/` + `api/routes.py` | 5, 11 (done — /verdicts + /evidence audit endpoints; Postgres retest now in progress, see V2 Scope) |
+| — | **Autonomous ingestion → triage** | `pipeline/tasks.py` + `ingestion/gcn_listener.py` | V2 (done — live alert auto-triaged to a stored, cited verdict + notification; thread-pool dispatch keeps the consumer non-blocking; verified end-to-end with a real embedded skymap against real Postgres) |
 
 ## Non-Functional Requirements (hold as hard constraints while coding)
 
@@ -670,7 +715,8 @@ from Day 15.
 | 15 | Docker Postgres setup + retest storage layer against real Postgres | **Done** (JSONB confirmed via column-type introspection + full round-trip, incl. the frozenset edge case) |
 | 16 | Implement `GeminiClient` as primary provider (real function-calling, tool-schema translation) + live end-to-end run | **Done** (live run against `gemini-flash-latest`; found + fixed 2 real bugs — see Known Gotchas) |
 | 17 | GW170817 fixture fetch + counterpart-accuracy harness retest | **Done** (21/21 fixtures pass; counterpart check verified against the real EM counterpart position) |
-| 18 | Simple local dashboard (read-only verdict/evidence viewer) | **Done** (CORS + full JSON-field contract verified against real Postgres data; JS logic executed via a DOM-stub harness — no real browser available in this environment, see DAY15_18_CHECKLIST.md) |
+| 18 | Simple local dashboard (read-only verdict/evidence viewer) | **Done** (CORS + full JSON-field contract verified against real Postgres data; **now also verified in real Chromium via Playwright** — screenshot confirms full render, see Known Gotchas) |
+| 19 | Autonomous ingestion → triage pipeline (`pipeline/tasks.py`, listener rewired) + real-browser dashboard verification | **Done** (V2 — end-to-end alert→verdict→notify verified with a real embedded skymap; listener dispatches via thread pool, `BEACON_AUTO_TRIAGE` toggle) |
 | — | Live Anthropic API run end-to-end | **Pinned — do not start** (blocked on funded key; superseded by Gemini as primary for now) |
 | — | SMTP notification | **Pinned — do not start** |
 
@@ -752,15 +798,28 @@ MVP detail and `DAY15_18_CHECKLIST.md` for V2 detail.
   pre-O3 event at all), `evidence/skymap.py` extended to auto-detect and
   handle its flat/legacy FITS format, and the harness now checks the
   real counterpart position — 21/21 fixtures pass.
-- **Simple local read-only dashboard (V2 Day 18) — done.** Single static
-  page (`dashboard/index.html`), CORS added to the API for it, full
-  JSON-field contract verified against real Postgres data, and the
-  actual JS verified executing against real captured API responses via
-  a DOM-stub harness (no real browser available in this environment —
-  do a manual check before fully trusting the visual layout).
+- **Simple local read-only dashboard (V2 Day 18) — done, and now verified
+  in a real browser.** Single static page (`dashboard/index.html`), CORS
+  added to the API for it, full JSON-field contract verified against real
+  Postgres data, and — via Playwright + Chromium (V2 Day 19) — driven in
+  an actual browser end-to-end (Connect → select event → assert
+  DOM → screenshot). The earlier "no real browser available, do a manual
+  check" caveat is closed.
+- **Autonomous ingestion → triage (V2 Day 19) — done.** The Kafka
+  listener is no longer log-only: each non-retraction GW alert with a
+  skymap is dispatched (via a thread pool, so the consumer never blocks)
+  to `pipeline/tasks.triage_alert`, which decodes the embedded skymap,
+  runs the Gemini reasoning session, persists a cited verdict, sets
+  `Event.skymap_path` for later re-evaluation, and fires notifications.
+  Verified end-to-end with a synthesized alert carrying a real
+  base64-embedded fixture skymap against real Postgres; `BEACON_AUTO_TRIAGE=0`
+  falls back to log-only. A live-Gemini triage triggered by a *real*
+  Kafka alert is the one thing not yet observed (needs a real alert to
+  land plus spare quota) — every component on that path is verified live
+  individually.
 - SMTP notification — still explicitly pinned, not being worked.
 - Live Anthropic API run — still explicitly pinned, superseded by
   Gemini as the live-LLM path.
-- Live-LLM run against GW170817 specifically — pending, blocked by
-  today's Gemini free-tier quota exhaustion (20 requests/day, already
-  spent), not by missing code.
+- Live-LLM run against GW170817 specifically, and a real-Kafka-alert-
+  triggered live auto-triage — both pending only on Gemini free-tier
+  quota (≈20 requests/day, spent today), not on missing code.

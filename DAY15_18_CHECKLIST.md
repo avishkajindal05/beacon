@@ -129,13 +129,49 @@ this file is written.
      confirmed all 21 event rows render, the detail/verdict/evidence
      cards all populate with real values, and no `undefined` leaks
      anywhere in the rendered HTML.
-  4. **Not done**: an actual visual check in a real browser (layout,
-     CSS, click interactions). Do this manually before treating the
-     dashboard as fully verified.
+  4. **Now done (Day 19)**: a real-browser check — see below. The
+     "do this manually" caveat is closed.
+
+## Day 19 — Autonomous ingestion → triage + real-browser dashboard check
+- [x] `src/beacon/pipeline/tasks.py`: `triage_alert()` runs the full
+  autonomous flow for one `igwn.gwalert` notice — normalize to a
+  superevent-shaped dict (`alert_to_superevent`, ISO→GPS time, external_coinc
+  mapping), decode the base64 `event.skymap` to `fixtures/_live/`
+  (gitignored), run the Gemini reasoning session via `get_client()`,
+  persist verdict + evidence, set `Event.skymap_path` for later
+  re-evaluation, and fan out notifications. Retraction / no-skymap
+  return None (expected no-ops, not errors).
+- [x] `ingestion/gcn_listener.py` rewired: each non-retraction GW alert
+  with a skymap is dispatched to a `ThreadPoolExecutor` (max_workers=2)
+  so a slow reasoning session never blocks the Kafka consumer.
+  `BEACON_AUTO_TRIAGE=0` falls back to log-only. A per-alert try/except
+  in the worker means one failed triage is logged, never kills the
+  consumer.
+- [x] **Verified end-to-end** against real Postgres with a synthesized
+  `igwn.gwalert` carrying a *real* base64-embedded fixture skymap:
+  decoded byte-identically (777600 bytes), full reasoning loop, real
+  325-galaxy GLADE cross-match, verdict + 329 evidence records persisted,
+  `skymap_path` set, notifications fanned out (skipped — no Slack/SMTP
+  configured). Retraction path and `handle_gw_alert` dispatch wiring
+  (dispatches an alert, skips a retraction) both asserted.
+- [x] Listener re-smoke-tested: still subscribes to all 4 topics with the
+  new imports; the `BEACON_AUTO_TRIAGE` toggle logs correctly.
+- [x] Used a scripted client for the end-to-end test (not live Gemini) so
+  the wiring is proven deterministically without spending the day's
+  exhausted free-tier quota — the live Gemini path itself is already
+  proven (Day 16).
+- [x] **Real-browser dashboard verification**: installed Playwright +
+  Chromium, wrote a driver that seeds Postgres (scripted harness), boots
+  the real API + a static server for the page, drives Chromium (enter
+  creds → Connect → select GW170817), asserts the rendered DOM (22 event
+  rows, verdict + evidence cards, no `undefined`, citations rendered),
+  and screenshots it. Screenshot confirms the warm cream/serif layout,
+  terracotta inline citation highlighting, current-verdict badge, and
+  expandable evidence payloads all render correctly.
 
 ## Known follow-ups
-- Live-LLM validation run against GW170817 (blocked on Gemini quota
-  reset, not code).
-- Manual real-browser check of the dashboard.
+- Live-LLM validation run against GW170817, and a real-Kafka-alert-
+  triggered live auto-triage — both blocked only on Gemini quota reset,
+  not code.
 - Everything already flagged as pinned/deferred in `CLAUDE.md` (SMTP,
   live Anthropic, full V2/V3 scope beyond this slice) is unchanged.
