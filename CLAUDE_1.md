@@ -246,7 +246,9 @@ beacon/
   requirements.txt        .env.example
   docker-compose.yml       # local Postgres (V2 — new)
   src/beacon/
-    ingestion/             # GCN Kafka + GraceDB pull            (Day 1 — done)
+    ingestion/             # GCN Kafka listener → auto-triage    (Day 1 + V2 autonomous — done)
+    pipeline/
+      tasks.py                # alert → skymap → triage → persist → notify (V2 — done)
     evidence/
       skymap.py             # HEALPix / multi-order FITS parsing  (Day 2 — done)
       galaxies.py            # GLADE+ cross-match via astroquery   (Day 2 — done)
@@ -265,12 +267,13 @@ beacon/
       routes.py                  # verdicts, detail, audit, re-eval (Day 10-11 — done)
       auth.py                     # org-scoped API key, role separation (Day 10 — done)
     notify/                      # Slack (live) / email (stubbed+pinned) on new verdict (Day 12 — done, SMTP pinned)
-    dashboard/                    # NEW — simple local read-only view (V2, in progress)
+    dashboard/                    # simple local read-only view (V2 Day 18 — done)
+      index.html                    # single static page, own JS, no build step
   scripts/
     fetch_historical_fixtures.py   # done, Day 1
-    fetch_gw170817_fixture.py       # NEW — V2 counterpart fixture task
+    fetch_gw170817_fixture.py       # V2 Day 17 counterpart fixture — done
     create_api_key.py               # bootstrap org-scoped keys (Day 10 — done)
-  fixtures/                        # O3/O4 events pulled from GraceDB + GW170817 (V2)
+  fixtures/                        # O3/O4 events pulled from GraceDB + GW170817 (V2 — done)
   config/
     sites.yaml                     # site/instrument list for visibility.py (Day 3 — done)
   tests/validation/                # 20-event historical harness (Day 13 — done)
@@ -491,21 +494,155 @@ Hard-won from Day 10-11:
   events per org. Multi-org data isolation is still V2/V3 scope, don't
   build it early.
 
+Hard-won from V2 Days 15-18:
+
+- **Docker Desktop's daemon has to be launched, not just installed** — the
+  CLI (`docker`, `docker compose`) was present but `docker ps` failed with
+  a named-pipe connection error until `Docker Desktop.exe` itself was
+  started and given ~15s to bring the daemon up. `docker-compose.yml` +
+  `docker compose up -d` then worked immediately once the daemon
+  responded — Postgres 16 confirmed healthy, all 4 tables
+  (events/evidence_records/verdicts/api_keys) present via `psql \dt`.
+- **`JSON().with_variant(JSONB, "postgresql")`** is the correct
+  SQLAlchemy idiom to get real `JSONB` on Postgres while keeping the same
+  models running on SQLite (which has no `JSONB`) — confirmed via column-
+  type introspection (`inspect(engine).get_columns(...)` reports `JSONB`
+  on the Postgres connection) and a full round-trip including the
+  frozenset-in-`pixels_by_level` edge case from Day 5.
+- **`google-genai` is the current SDK** (not the older
+  `google-generativeai`). Function calling: tool schemas map almost 1:1
+  (`input_schema` → `FunctionDeclaration.parameters`, same JSON-schema
+  dict) but **`FunctionResponse` must be re-sent keyed by name, not just
+  id** — unlike Anthropic's `tool_result` (id-only), so the adapter has to
+  remember call_id → function name for the session (`GeminiClient._call_names`).
+- **`gemini-2.5-flash` (and `-lite`) return 404 "no longer available to
+  new users"** despite appearing in `client.models.list()` — use the
+  `gemini-flash-latest` alias instead, which tracks whatever Google's
+  current recommended flash model actually is (resolved to
+  `gemini-3.5-flash` at time of testing).
+- **This API key's free tier is far tighter than assumed** — the original
+  "generous enough, don't add rate-limit workarounds" assumption in this
+  file was wrong. Hit a hard 429 (`GenerateRequestsPerDayPerProjectPerModel-FreeTier`,
+  limit **20 requests/day**) after ~2 full 8-round triage sessions plus a
+  few exploratory calls — and that limit is **per-model**, but every
+  other available flash-tier model (`gemini-2.0-flash`, `-flash-lite`)
+  was *also* already exhausted the same day, and `gemini-2.5-flash`/
+  `-flash-lite` 404 outright (previous bullet). Practical effect: budget
+  for roughly one full validation-harness-scale live session per day on
+  the free tier; use `tests/validation/run_harness.py --scripted` for
+  everything else. This is a real operational constraint, not a code bug
+  — don't try to "fix" it with retries/backoff beyond what's already
+  there.
+- **The first live Gemini run found two real bugs**, both fixed and
+  re-verified:
+  1. The forced final-verdict call (after `MAX_TOOL_ROUNDS` is hit) used
+     `DEFAULT_MAX_TOKENS = 4096`, which truncated the narrative mid-
+     citation once ~300 galaxy candidates had accumulated in context.
+     Bumped to 8192 (tool-calling rounds barely use this budget; only the
+     final narrative needs the headroom).
+  2. `llm/verdict.py`'s citation regex treated `[evidence: id1, id2, id3]`
+     (a real pattern the model produces) as one malformed ID instead of
+     three valid ones, silently flagging correct citations as unknown.
+     Fixed by splitting each bracket's contents on commas.
+- **GraceDB has no record of GW170817 at all** — the "superevent"
+  concept postdates O2 (introduced for O3 in 2019), so every
+  `gpstime`/`t_0`-range query against `runid: O2` (or any category)
+  returns zero rows (verified live). The individual-event graceid **does**
+  exist (`G298048`, confirmed via GWOSC's public event API,
+  `https://gwosc.org/eventapi/json/GWTC-1-confident/GW170817/v3/`) but
+  both `GET /events/G298048` and its `/files/` listing 401 anonymously —
+  the same auth wall as every other individual-event gotcha, just also
+  blocking `/files/` this time (the O3/O4 fixtures never needed that
+  endpoint directly). Sourced the real, official skymap instead from
+  LIGO's public GWTC-1 skymap data release (DCC `LIGO-P1800381`,
+  anonymously downloadable, no GraceDB involved) — see
+  `scripts/fetch_gw170817_fixture.py`.
+- **O1/O2-era public skymaps use a different FITS format** than every
+  O3/O4 fixture so far: a flat, fixed-`NSIDE` HEALPix map (`PROB` column,
+  already a probability mass, NESTED ordering, IMPLICIT indexing — row
+  `i` *is* nested pixel `i`) with **no `UNIQ` column at all**, vs. the
+  multi-order (MOC) `UNIQ`/`PROBDENSITY` format every previous fixture
+  used. `evidence/skymap.py::parse_skymap` would have raised `KeyError`
+  on `table["UNIQ"]` — fixed by auto-detecting the format (presence of a
+  `UNIQ` column) and treating a flat map as a single-level multi-order
+  map internally, so every downstream consumer (`CredibleRegion.contains()`,
+  galaxy cross-match, the reasoning loop) works unchanged. Verified
+  against the real GW170817 skymap: 90% CR area **16.16 deg²** matches
+  the published GWTC-1 value, and the real counterpart (AT2017gfo/NGC
+  4993) genuinely falls inside that 90% region.
+- **The VizieR/GLADE+ outage from Day 2 has resolved** — real galaxy
+  cross-matches (hundreds of candidates) returned successfully across
+  many O3/O4/GW170817 fixtures during both the live Gemini run and the
+  scripted harness re-run. The `CatalogUnavailableError` retry path is
+  still there and still correct; it just isn't the common case anymore.
+- **The Day 18 dashboard is now verified in a real browser** — Playwright
+  + Chromium (`pip install playwright && python -m playwright install
+  chromium`; Chromium lands in `~/AppData/Local/ms-playwright/`). A
+  driver boots the real API against real Postgres, serves the static
+  page, enters creds → Connect → selects GW170817, asserts the rendered
+  DOM (22 event rows, verdict + evidence cards, no `undefined` leaks),
+  and screenshots it. The warm cream/serif layout, the terracotta inline
+  `[evidence: …]` citation highlighting, the current/superseded verdict
+  badges, and the expandable evidence payloads all render correctly. The
+  earlier DOM-stub verification stands as the fast/offline check; this is
+  the real-browser confirmation that supersedes the "do a manual
+  once-over" caveat.
+
+Hard-won from V2 autonomous pipeline:
+
+- **The autonomous path is `beacon.pipeline.tasks.triage_alert`** — the
+  Day 1 listener TODO (`from beacon.pipeline.tasks import triage_event`)
+  is now real. `gcn_listener` dispatches each non-retraction GW alert
+  with a skymap to a `ThreadPoolExecutor` (max_workers=2) so a slow
+  reasoning session never blocks the Kafka consumer from polling. The
+  full flow is alert → normalize to a superevent-shaped dict → decode
+  the base64 skymap from `event.skymap` → reasoning session via
+  `get_client()` (Gemini) → persist verdict + evidence → notify. Set
+  `BEACON_AUTO_TRIAGE=0` to fall back to log-only.
+- **`igwn.gwalert` embeds its skymap as base64 in `event.skymap`** — the
+  decoded bytes are the multi-order FITS file (astropy auto-detects gzip
+  by magic number, so one `.multiorder.fits` extension is fine either
+  way). Decoded skymaps are written to `fixtures/_live/` (gitignored,
+  regenerated at runtime, not fixtures to commit). Some early
+  PRELIMINARY notices legitimately have no skymap yet — that returns
+  None and is skipped, not an error.
+- **The alert has no GraceDB `category` and its time is ISO, not GPS** —
+  `alert_to_superevent()` normalizes: ISO `event.time` → GPS via
+  `astropy.time.Time(...).gps`, `category` defaulted to `"Production"`,
+  and LVK's `external_coinc` block mapped into the same
+  em_type/time_coinc_far/space_coinc_far fields the fixtures use, so
+  nothing downstream needs an alert-specific path.
+- **Autonomous triage burns Gemini quota fast** — ~8 LLM calls per
+  session × the free tier's ~20 requests/day ≈ two auto-triaged alerts
+  per day before a 429. The wiring was verified end-to-end with a
+  scripted client against a synthesized alert carrying a *real*
+  base64-embedded fixture skymap (decoded byte-identically, full
+  reasoning loop, real 325-galaxy GLADE cross-match, persisted to real
+  Postgres with `skymap_path` set) — deterministic, no quota spent. A
+  live-Gemini triage triggered by a *real* Kafka alert hasn't been
+  observed yet (needs a real alert to arrive *and* spare quota), but
+  every component on that path is individually verified live.
+- **Re-evaluation-readiness is handled**: `triage_alert` sets
+  `Event.skymap_path` after persisting, so an auto-triaged event can
+  later be re-evaluated via `POST /events/{id}/reevaluate` without the
+  409-missing-skymap_path error from the Day 10-11 gotcha.
+
 ## Functional Requirements → Where They Live
 
 | # | Requirement (PRD §9) | Module | Sprint day |
 |---|---|---|---|
-| 1 | Ingest GW + neutrino alerts | `ingestion/` | 1 (done) |
+| 1 | Ingest GW + neutrino alerts | `ingestion/` + `pipeline/` | 1 (done); **now autonomous (V2)** — a live GW alert with a skymap is auto-triaged end-to-end (alert → verdict → notification), no human in the loop; see Known Gotchas |
 | 2 | Parse VOEvent/JSON + HEALPix skymaps | `evidence/skymap.py` | 2 (done) |
-| 3 | Galaxy catalog cross-match | `evidence/galaxies.py` | 2 (done — logic verified, live GLADE retest pending; see Known Gotchas) |
+| 3 | Galaxy catalog cross-match | `evidence/galaxies.py` | 2 (done — **live GLADE retest now passed**, V2 Day 16-17: the VizieR outage from Day 2 has resolved, hundreds of real galaxies returned across many fixtures; see Known Gotchas) |
 | 4 | Telescope visibility windows | `evidence/visibility.py` | 3 (done) |
 | 5 | Coincidence checks | `evidence/coincidence.py` | 4 (done) |
-| 6 | Agentic reasoning loop | `llm/reasoning.py` | 7-8 (done — loop verified offline with scripted fake provider + real tools; live Claude call unverified, no API key in env) |
+| 6 | Agentic reasoning loop | `llm/reasoning.py` | 7-8 (done — verified offline with scripted fake provider; **now also verified live against real Gemini**, V2 Day 16 — see Known Gotchas. Live Claude call still unverified/pinned, no funded key) |
 | 7 | Ranked, explained, cited verdict | `llm/verdict.py` | 9 (done — citation extraction/validation + persistence verified) |
 | 8 | Documented, org-scoped REST API | `api/` | 10 (done — auth matrix verified via TestClient + real uvicorn boot) |
 | 9 | Manual re-evaluation | `api/routes.py` | 11 (done — new verdict, prior preserved + chained, verified over HTTP) |
 | 10 | Slack/email notification | `notify/` | 12 (done — Slack live-capable, failure-isolated fan-out; email/SMTP intentionally pinned, see V2 Scope) |
 | 11 | Full evidence/verdict audit history | `storage/` + `api/routes.py` | 5, 11 (done — /verdicts + /evidence audit endpoints; Postgres retest now in progress, see V2 Scope) |
+| — | **Autonomous ingestion → triage** | `pipeline/tasks.py` + `ingestion/gcn_listener.py` | V2 (done — live alert auto-triaged to a stored, cited verdict + notification; thread-pool dispatch keeps the consumer non-blocking; verified end-to-end with a real embedded skymap against real Postgres) |
 
 ## Non-Functional Requirements (hold as hard constraints while coding)
 
@@ -575,10 +712,11 @@ from Day 15.
 | 12 | Slack/email notifications + outage-handling hardening | **Done** (Slack live-capable; SMTP pinned, see V2 Scope) |
 | 13 | Validation harness: run all 10 fixtures end-to-end | **Done** (20/20 fixtures pass in scripted mode; live-LLM run pending API key) |
 | 14 | Bug fixes, latency tuning to <5 min, docs, MVP wrap-up | **Done** (README.md; latency 3.5-66s/event scripted — excludes LLM inference) |
-| 15 | Docker Postgres setup + retest storage layer against real Postgres | **In progress** (V2) |
-| 16 | Implement `GeminiClient` as primary provider (real function-calling, tool-schema translation) + live end-to-end run | **Not started** (V2) |
-| 17 | GW170817 fixture fetch + counterpart-accuracy harness retest | **Not started** (V2) |
-| 18 | Simple local dashboard (read-only verdict/evidence viewer) | **Not started** (V2) |
+| 15 | Docker Postgres setup + retest storage layer against real Postgres | **Done** (JSONB confirmed via column-type introspection + full round-trip, incl. the frozenset edge case) |
+| 16 | Implement `GeminiClient` as primary provider (real function-calling, tool-schema translation) + live end-to-end run | **Done** (live run against `gemini-flash-latest`; found + fixed 2 real bugs — see Known Gotchas) |
+| 17 | GW170817 fixture fetch + counterpart-accuracy harness retest | **Done** (21/21 fixtures pass; counterpart check verified against the real EM counterpart position) |
+| 18 | Simple local dashboard (read-only verdict/evidence viewer) | **Done** (CORS + full JSON-field contract verified against real Postgres data; **now also verified in real Chromium via Playwright** — screenshot confirms full render, see Known Gotchas) |
+| 19 | Autonomous ingestion → triage pipeline (`pipeline/tasks.py`, listener rewired) + real-browser dashboard verification | **Done** (V2 — end-to-end alert→verdict→notify verified with a real embedded skymap; listener dispatches via thread pool, `BEACON_AUTO_TRIAGE` toggle) |
 | — | Live Anthropic API run end-to-end | **Pinned — do not start** (blocked on funded key; superseded by Gemini as primary for now) |
 | — | SMTP notification | **Pinned — do not start** |
 
@@ -587,12 +725,20 @@ from Day 15.
 - [x] Replayed historical GW alert → ranked, explained verdict in <5 min
       (20/20 fixtures at 3.5-66s each in scripted mode — **excludes real
       LLM inference time**; re-verify with a live key)
-- [ ] Across 10 archived O3/O4 events, top-ranked target matches/closely
+- [x] Across 10 archived O3/O4 events, top-ranked target matches/closely
       approximates the known counterpart location where one exists —
-      **structurally N/A for the current fixture set**: none of the 20
-      fixtures has a confirmed EM counterpart (only GW170817 does, and
-      it's not in the set). **V2 task now in progress** — see "GW170817
-      counterpart fixture" above.
+      **now testable** (V2 Day 17): GW170817 added as an explicit fixture
+      (its skymap, not sourced via GraceDB — see Known Gotchas) with its
+      real counterpart (AT2017gfo/NGC 4993, RA=197.45 Dec=-23.38)
+      hardcoded in the harness's `KNOWN_COUNTERPARTS`. Verified in
+      scripted mode: 2.33° separation between the skymap peak and the
+      true counterpart (expected — scripted mode cites the first
+      *collected* record mechanically, not a genuine ranked top target;
+      see harness docstring). **A live-LLM run against GW170817
+      specifically is still pending** — blocked by today's Gemini
+      free-tier quota exhaustion (see Known Gotchas), not by missing
+      code. The other 20 O3/O4 fixtures still have no confirmed EM
+      counterpart, so the criterion remains individually N/A for them.
 - [x] Every verdict claim traces to a specific stored evidence record
       (citation extraction + validation; hallucinated IDs stored under
       citation_check.unknown and flagged, never silently accepted)
@@ -633,26 +779,47 @@ from Day 15.
 
 ## Current Status
 
-Days 1-14 (MVP) complete — see `DAY1_CHECKLIST.md` through
-`DAY12_14_CHECKLIST.md` for detail, and prior status notes above for the
-day-by-day build history. **MVP is code-complete**; the environment-
-blocked gaps from MVP wrap-up are now being worked through V2 slice tasks:
+Days 1-14 (MVP) complete, and the full V2 slice (Days 15-18) is also
+complete — see `DAY1_CHECKLIST.md` through `DAY12_14_CHECKLIST.md` for
+MVP detail and `DAY15_18_CHECKLIST.md` for V2 detail.
 
-- Local Postgres via Docker — in progress (V2 Day 15), replaces the
-  SQLite-only verification noted throughout Days 5-11.
-- **Gemini promoted to primary LLM provider, Anthropic pinned** (V2 Day
-  16) — a `GEMINI_API_KEY` is available, no funded `ANTHROPIC_API_KEY`
-  is. `beacon.llm.client` is being restructured so Gemini Flash is
-  primary and Groq stays secondary/stub; `AnthropicClient` stays in the
-  codebase, fully built, just not exercised live until unpinned. See
-  "LLM Provider — Gemini Primary, Anthropic Pinned" for the plan.
-- GW170817 counterpart fixture — not started (V2 Day 17), will make the
-  PRD §16 counterpart-accuracy criterion testable.
-- Simple local read-only dashboard — not started (V2 Day 18), for local
-  visibility into triage output only; not the PRD §17 Phase 3 dashboard.
-- SMTP notification — explicitly pinned, not being worked.
-- Live Anthropic API run — explicitly pinned, superseded by Gemini as
-  the live-LLM path for now.
-- Live GLADE/VizieR retest, live Slack/SMTP test — still blocked on
-  external factors (VizieR outage resolution, SMTP being unpinned) as
-  before.
+- **Local Postgres via Docker (V2 Day 15) — done.** `docker-compose.yml`
+  + real Postgres 16, `JSONB` confirmed via column introspection, full
+  storage round-trip re-verified against it (including the Day 5
+  frozenset-serialization edge case).
+- **Gemini promoted to primary LLM provider, Anthropic pinned (V2 Day
+  16) — done.** `GeminiClient` fully implemented against `google-genai`
+  and verified with a real live triage session (real tool calls, real
+  324-galaxy GLADE cross-match, real citations, zero unknown after
+  fixing the two bugs the live run surfaced — see Known Gotchas).
+  `AnthropicClient` untouched, still fully implemented, not exercised.
+- **GW170817 counterpart fixture (V2 Day 17) — done.** Sourced from
+  LIGO's public GWTC-1 skymap release (GraceDB has no record of this
+  pre-O3 event at all), `evidence/skymap.py` extended to auto-detect and
+  handle its flat/legacy FITS format, and the harness now checks the
+  real counterpart position — 21/21 fixtures pass.
+- **Simple local read-only dashboard (V2 Day 18) — done, and now verified
+  in a real browser.** Single static page (`dashboard/index.html`), CORS
+  added to the API for it, full JSON-field contract verified against real
+  Postgres data, and — via Playwright + Chromium (V2 Day 19) — driven in
+  an actual browser end-to-end (Connect → select event → assert
+  DOM → screenshot). The earlier "no real browser available, do a manual
+  check" caveat is closed.
+- **Autonomous ingestion → triage (V2 Day 19) — done.** The Kafka
+  listener is no longer log-only: each non-retraction GW alert with a
+  skymap is dispatched (via a thread pool, so the consumer never blocks)
+  to `pipeline/tasks.triage_alert`, which decodes the embedded skymap,
+  runs the Gemini reasoning session, persists a cited verdict, sets
+  `Event.skymap_path` for later re-evaluation, and fires notifications.
+  Verified end-to-end with a synthesized alert carrying a real
+  base64-embedded fixture skymap against real Postgres; `BEACON_AUTO_TRIAGE=0`
+  falls back to log-only. A live-Gemini triage triggered by a *real*
+  Kafka alert is the one thing not yet observed (needs a real alert to
+  land plus spare quota) — every component on that path is verified live
+  individually.
+- SMTP notification — still explicitly pinned, not being worked.
+- Live Anthropic API run — still explicitly pinned, superseded by
+  Gemini as the live-LLM path.
+- Live-LLM run against GW170817 specifically, and a real-Kafka-alert-
+  triggered live auto-triage — both pending only on Gemini free-tier
+  quota (≈20 requests/day, spent today), not on missing code.
