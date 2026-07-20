@@ -29,10 +29,17 @@ CITATION_PATTERN = re.compile(r"\[evidence:\s*([^\]]+?)\s*\]")
 
 
 def extract_citations(verdict_text: str) -> list[str]:
-    """All evidence IDs cited in the text, in order, deduplicated."""
+    """All evidence IDs cited in the text, in order, deduplicated. A single
+    bracket may cite several IDs comma-separated (observed live from
+    Gemini: `[evidence: id1, id2, id3]`) — split those into individual
+    IDs rather than treating the whole comma-joined string as one ID,
+    which would falsely flag every multi-ID citation as unknown."""
     seen: dict[str, None] = {}
     for match in CITATION_PATTERN.finditer(verdict_text):
-        seen.setdefault(match.group(1))
+        for raw_id in match.group(1).split(","):
+            evidence_id = raw_id.strip()
+            if evidence_id:
+                seen.setdefault(evidence_id)
     return list(seen)
 
 
